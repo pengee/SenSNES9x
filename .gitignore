@@ -1,0 +1,8 @@
+.vs/
+/build/
+/upload/
+__pycache__/
+/packages/
+/spappstore.json
+/roms/*
+!/roms/sensustest.nes                                       # our own; everything in roms/ stays on this PC
