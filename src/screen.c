@@ -54,12 +54,23 @@ void screen_place(int x, int y, int w, int h) { pw = 0; px = x; py = y; ph = h; 
 static const char vertex_text[] =
   "attribute highp vec2 p; varying highp vec2 v;"
   "void main() { v = vec2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5); gl_Position = vec4(p, 0.0, 1.0); }";
+/* A picture-texel coordinate goes back to a texture coordinate by dividing by the size the texture was ALLOCATED at
+ * (GAME_W x GAME_H, see set_up), not by the size of this frame's picture. The picture fills the texture's top-left
+ * fw x fh block and the rest of the allocation is never written, which reads back white on the unit's PowerVR.
+ * Dividing by the picture size showed the whole picture squeezed into the upper-left fw/GAME_W by fh/GAME_H of the
+ * quad - about a quarter for a 256x224 frame - with white behind it; only the car can see this, the harness never
+ * rasterises. at is clamped to the texel centres so a screen edge taps the centre of the outer texel and never the
+ * unwritten texel just past it, and the seam band r cannot go negative when a frame is drawn smaller than native
+ * (a shrinking screen has no seams to bend, and clamp() with min over max is undefined in GLSL). The two numbers
+ * are the allocation, spelled straight out of plat.h. */
+#define SCREEN_STR(x) #x
+#define SCREEN_GLSL(x) SCREEN_STR(x) ".0"
 static const char fragment_text[] =                                /* the size of the picture is a uniform now: the SNES one changes with the mode */
   "uniform sampler2D t; uniform highp vec2 s; uniform highp vec2 size; varying highp vec2 v;"
   "void main() {"
-  "  highp vec2 at = v * size; highp vec2 d = fract(at) - 0.5; highp vec2 r = 0.5 - 0.5 / s;"
+  "  highp vec2 at = clamp(v * size, vec2(0.5), size - vec2(0.5)); highp vec2 d = fract(at) - 0.5; highp vec2 r = max(0.5 - 0.5 / s, 0.0);"
   "  highp vec2 f = (d - clamp(d, -r, r)) * s + 0.5;"
-  "  gl_FragColor = vec4(texture2D(t, (floor(at) + f) / size).bgr, 1.0);"
+  "  gl_FragColor = vec4(texture2D(t, (floor(at) + f) / vec2(" SCREEN_GLSL(GAME_W) ", " SCREEN_GLSL(GAME_H) ")).bgr, 1.0);"
   "}";
 
 static unsigned shader(unsigned kind, const char *text)
