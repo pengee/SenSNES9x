@@ -19,8 +19,9 @@ d.rectangle([322, 452, 382, 626], fill="#2a211e")     # the stick, drawn as a cr
 d.rectangle([266, 496, 438, 582], fill="#2a211e")
 for cx, cy in ((452, 545), (517, 545)):               # SELECT and START, two small pills in the middle
     d.rounded_rectangle([cx, 530, cx + 55, 562], 16, fill="#6b5346")
-for cx, cy in ((671, 471), (603, 539), (739, 539), (671, 607)):   # four buttons in a diamond: X, Y, A, B
-    d.ellipse([cx - 46, cy - 46, cx + 46, cy + 46], fill="#8c1f14", outline="#7a2414", width=10)
+for cx, cy, cap in ((671, 471, "#0f58c8"), (603, 539, "#0d9159"), (739, 539, "#d5122a"), (671, 607, "#eab52c")):
+    edge = "#%02x%02x%02x" % tuple(int(cap[1 + 2 * i:3 + 2 * i], 16) * 55 // 100 for i in range(3))
+    d.ellipse([cx - 46, cy - 46, cx + 46, cy + 46], fill=cap, outline=edge, width=10)  # a diamond of X Y A B, in keycap colours
 
 for name, size in (("app_pane", 84), ("icon", 84), ("mini", 80), ("tile_icon", 176)):
     big.resize((size, size), Image.LANCZOS).save(os.path.join(HERE, "assets", name + ".png"))

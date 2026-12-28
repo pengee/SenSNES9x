@@ -46,6 +46,9 @@ Made small, it stays small and the game waits; tap it to go on.
 | RESET | start the game over (the battery save is kept) |
 | MENU | battery saved, back to the list |
 
+| <img src="docs/img/smk.jpg" width="300" alt="Super Mario Kart: two screens at once"> | <img src="docs/img/po.jpg" width="300" alt="Super Punch-Out!!"> | <img src="docs/img/SenSNES9x-Aladdin.gif" width="250" align="middle" alt="Disney's Aladdin in motion"> |
+|---|---|---|
+
 A game's battery save (progress in games like Chrono Trigger) is kept automatically when you leave the game or turn
 the car off. SenSNES9x keeps its own files (saves, states) in its data folder, not on the USB stick.
 

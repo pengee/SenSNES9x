@@ -226,19 +226,19 @@ Item {
             property real rowTop: stick.y - 2
             property real rowHeight: (stick.height - 24) / 3
 
-            // the four round buttons, two by two like on the pad: Y X over B A
+            // the four round buttons, two by two like on the pad: Y X over B A, each in the colour of its keycap
             Key { code: plane.kY; label: "Y"; x: buttons.colRight; y: buttons.rowTop
                   width: buttons.colRightWidth * 0.46; height: buttons.colRightWidth * 0.46
-                  radius: width / 2; strong: true }
+                  radius: width / 2; strong: true; tint: "#0d9159" }
             Key { code: plane.kX; label: "X"; x: buttons.colRight + buttons.colRightWidth * 0.54; y: buttons.rowTop
                   width: buttons.colRightWidth * 0.46; height: buttons.colRightWidth * 0.46
-                  radius: width / 2; strong: true }
+                  radius: width / 2; strong: true; tint: "#0f58c8" }
             Key { code: plane.kB; label: "B"; x: buttons.colRight; y: buttons.rowTop + buttons.colRightWidth * 0.54
                   width: buttons.colRightWidth * 0.46; height: buttons.colRightWidth * 0.46
-                  radius: width / 2; strong: true }
+                  radius: width / 2; strong: true; tint: "#eab52c"; ink: "#2a211e" }   // dark letter on the gold one
             Key { code: plane.kA; label: "A"; x: buttons.colRight + buttons.colRightWidth * 0.54; y: buttons.rowTop + buttons.colRightWidth * 0.54
                   width: buttons.colRightWidth * 0.46; height: buttons.colRightWidth * 0.46
-                  radius: width / 2; strong: true }
+                  radius: width / 2; strong: true; tint: "#d5122a" }
 
             // the shoulders: thin strips along the top edge of the controls, where thumbs rest anyway
             Key { code: plane.kL; label: "L"; x: 14; y: 4; width: 150; height: 34 }
