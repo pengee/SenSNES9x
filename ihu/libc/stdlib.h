@@ -1,9 +1,11 @@
 #pragma once
 #include <stddef.h>
+#define RAND_MAX 32767                                          /* the rand() below yields this range, as POSIX says */
 void *malloc(size_t n);
 void *calloc(size_t n, size_t size);
 void *realloc(void *p, size_t n);
 void free(void *p);
+int posix_memalign(void **p, size_t align, size_t n);            /* free() knows these blocks too */
 int abs(int v);
 int atoi(const char *s);
 double atof(const char *s);

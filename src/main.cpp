@@ -1,7 +1,7 @@
-/* main.cpp - SensNES, NES for the head unit (SensNES.exe), started by QtArbiter when the tile is opened.
+/* main.cpp - SenSNES9x, SNES for the head unit (SenSNES9x.exe), started by QtArbiter when the tile is opened.
  *
  * It registers with the unit under the ID on its command line (args.h), shows qml\main.qml with the unit's own Qt 5.1,
- * answers the HMI (shell.cpp), and runs fceumm on a thread of its own (game.c). The start-up is Homebrew's
+ * answers the HMI (shell.cpp), and runs snes9x2010 on a thread of its own (game.c). The start-up is Homebrew's
  * (SPAppstore, view/main.cpp), which runs on a car. */
 #include "view.h"
 #include "args.h"
@@ -46,7 +46,7 @@ static void copy_log(const wchar_t *stick)
   wchar_t from[320], to[320];
   DWORD n, put;
   wsprintfW(from, L"%sdata\\view.log", g_base);
-  wsprintfW(to, L"\\%s\\SensNES-view.log", stick);
+  wsprintfW(to, L"\\%s\\SenSNES9x-view.log", stick);
   HANDLE a = CreateFileW(from, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
   if (a == INVALID_HANDLE_VALUE) return;
   HANDLE b = CreateFileW(to, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
@@ -95,10 +95,10 @@ extern "C" int ihu_main(void)
   wsprintfW(path, L"%sdata\\view.log", g_base);
   DeleteFileW(path);                                       /* one run each: it is on the stick by then */
   ihu_log_to_file(path);
-  applog_start(L"\\HDD3", L"SensNES", L"view");           /* and to the folder all apps share */
+  applog_start(L"\\HDD3", L"SenSNES9x", L"view");         /* and to the folder all apps share */
   ihu_log_also = applog_write;
   args_get(&args);
-  ihu_log(L"[view] SensNES " NES_VERSION L" starting in %s with %d arguments: %s", dir, args.argc - 1, ihu_cmdline ? ihu_cmdline : L"(none)");
+  ihu_log(L"[view] SenSNES9x " APP_VERSION L" starting in %s with %d arguments: %s", dir, args.argc - 1, ihu_cmdline ? ihu_cmdline : L"(none)");
   start_thread(log_thread, 0);
 
   wsprintfW(qdir, L"%sqml", dir);
@@ -119,7 +119,7 @@ extern "C" int ihu_main(void)
     view->quickWindow()->setClearBeforeRendering(true);
   }
 
-  NesShell *shell = shell_start(view);
+  SnesShell *shell = shell_start(view);
   view->setSource(QUrl::fromLocalFile(qs(path)));
   shell_qml_loaded(shell);
   start_thread(game_thread, 1024 * 1024);

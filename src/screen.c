@@ -36,7 +36,7 @@ GL(X)
 static volatile int px, py, pw, ph;
 static int state;                                      /* 0 not set up, 1 ready, -1 it cannot be done */
 static unsigned program, texture;
-static int scale_at;
+static int scale_at, size_at;
 
 int screen_start(void)
 {
@@ -54,10 +54,10 @@ void screen_place(int x, int y, int w, int h) { pw = 0; px = x; py = y; ph = h; 
 static const char vertex_text[] =
   "attribute highp vec2 p; varying highp vec2 v;"
   "void main() { v = vec2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5); gl_Position = vec4(p, 0.0, 1.0); }";
-static const char fragment_text[] =                                /* the size is GAME_W x GAME_H, written out: no snprintf here */
-  "uniform sampler2D t; uniform highp vec2 s; varying highp vec2 v;"
+static const char fragment_text[] =                                /* the size of the picture is a uniform now: the SNES one changes with the mode */
+  "uniform sampler2D t; uniform highp vec2 s; uniform highp vec2 size; varying highp vec2 v;"
   "void main() {"
-  "  highp vec2 size = vec2(256.0, 240.0); highp vec2 at = v * size; highp vec2 d = fract(at) - 0.5; highp vec2 r = 0.5 - 0.5 / s;"
+  "  highp vec2 at = v * size; highp vec2 d = fract(at) - 0.5; highp vec2 r = 0.5 - 0.5 / s;"
   "  highp vec2 f = (d - clamp(d, -r, r)) * s + 0.5;"
   "  gl_FragColor = vec4(texture2D(t, (floor(at) + f) / size).bgr, 1.0);"
   "}";
@@ -87,6 +87,7 @@ static int set_up(void)
   glGetProgramiv(program, LINKED, &ok);
   if (!ok) { ihu_log(L"[screen] the shaders do not link"); return -1; }
   scale_at = glGetUniformLocation(program, "s");
+  size_at = glGetUniformLocation(program, "size");
   glUseProgram(program);
   glUniform1i(glGetUniformLocation(program, "t"), 0);
   glGenTextures(1, &texture);
@@ -95,7 +96,7 @@ static int set_up(void)
   glTexParameteri(TEXTURE_2D, MAG, LINEAR);
   glTexParameteri(TEXTURE_2D, WRAP_S, CLAMP);
   glTexParameteri(TEXTURE_2D, WRAP_T, CLAMP);
-  glTexImage2D(TEXTURE_2D, 0, RGBA, GAME_W, GAME_H, 0, RGBA, UNSIGNED_BYTE, 0);
+  glTexImage2D(TEXTURE_2D, 0, RGBA, GAME_W, GAME_H, 0, RGBA, UNSIGNED_BYTE, 0);   /* the biggest picture, so sizes can change mid-game */
   ihu_log(L"[screen] set up, OpenGL error %u", glGetError());
   return 1;
 }
@@ -125,13 +126,17 @@ void screen_draw(void)
   int first = !state;
   if (first) state = set_up();
   if (state > 0) {
-    float scale[2] = { (float)w / GAME_W, (float)h / GAME_H };
+    int fw, fh;
+    game_picture_size(&fw, &fh);                             /* tight rows of fw; the rectangle to show, not the whole staging */
+    float scale[2] = { (float)w / fw, (float)h / fh };
+    float size[2] = { (float)fw, (float)fh };
     glUseProgram(program);
     glUniform2fv(scale_at, 1, scale);
+    glUniform2fv(size_at, 1, size);
     glBindTexture(TEXTURE_2D, texture);
     if (fresh || first) {
       glPixelStorei(ALIGNMENT, 4);
-      glTexSubImage2D(TEXTURE_2D, 0, 0, 0, GAME_W, GAME_H, RGBA, UNSIGNED_BYTE, picture);
+      glTexSubImage2D(TEXTURE_2D, 0, 0, 0, fw, fh, RGBA, UNSIGNED_BYTE, picture);
     }
     glViewport(px, view[3] - py - h, w, h);            /* OpenGL counts from the bottom */
     glBindBuffer(ARRAY_BUFFER, 0);

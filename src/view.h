@@ -10,6 +10,6 @@ extern const QMetaObject *const qobject_meta_import __asm__("__imp_?staticMetaOb
 extern "C" wchar_t g_base[260];                      /* the package folder, "\\HDD3\\Qt\\0x000000D1\\" */
 
 /* shell.cpp */
-class NesShell;
-NesShell *shell_start(QQuickView *view);             /* before the QML is loaded */
-void shell_qml_loaded(NesShell *shell);              /* after it */
+class SnesShell;
+SnesShell *shell_start(QQuickView *view);             /* before the QML is loaded */
+void shell_qml_loaded(SnesShell *shell);              /* after it */

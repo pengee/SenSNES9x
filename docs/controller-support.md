@@ -1,7 +1,7 @@
 # Controller support: what the unit can do, and the plan
 
-Not built yet — this is what the investigation found and the shape of what comes next. SensNES plays via the
-touchscreen today.
+Not built yet — this is what the investigation found and the shape of what comes next. SenSNES9x (and
+SensNES before it) plays via the touchscreen today.
 
 ## A Bluetooth pad paired to the unit: does not work
 
@@ -20,16 +20,16 @@ itself past the unit's firewall from user mode through `fwpuclnt.dll`. The unit 
 and gets an address; sound flows out to the phone and back for CarPlay and Android Auto head units this way.
 
 One catch shapes the whole design: **the unit drops inbound connections unit-wide**. So the direction is inverted —
-*SensNES dials out to the phone*, which is precisely the proven direction and needs no inbound rule at all.
+*SenSNES9x dials out to the phone*, which is precisely the proven direction and needs no inbound rule at all.
 
 The pad pairs to the phone like it would to any Android device; the phone reads it with the standard Android gamepad
 API. The Bluetooth question never touches the IHU.
 
 ## The shape of it
 
-- **Network**: the phone runs its hotspot and the car joins it (Settings, once per hotspot). SensNES connects as a
+- **Network**: the phone runs its hotspot and the car joins it (Settings, once per hotspot). SenSNES9x connects as a
   TCP client to the phone, finding it as the default gateway, retrying every few seconds.
-- **Protocol**: two bytes, no handshake — a marker and the NES button bitmask, sent on every change plus a slow
+- **Protocol**: two bytes, no handshake — a marker and the SNES button bitmask (twelve bits, so the two bytes already there fit), sent on every change plus a slow
   keep-alive. The bits are the same `PAD_*` the touch pad already uses, so the engine path is untouched and already
   covered by the tests.
 - **Unit side**: a `src/padnet.c` doing the socket work (runtime-loaded `ws2.dll` and `fwpuclnt.dll`, same as the
@@ -42,4 +42,4 @@ API. The Bluetooth question never touches the IHU.
 
 The emulator harness gains `ws2.dll` stubs fed from a scripted byte queue: inject a START press and assert the screen
 flips exactly as the touch path already does; drop the connection and assert the touch pad returns. Then a real pad
-on a real phone in a real car. Latency over Wi-Fi LAN is a handful of milliseconds, which a NES will never notice.
+on a real phone in a real car. Latency over Wi-Fi LAN is a handful of milliseconds, which an SNES will never notice.

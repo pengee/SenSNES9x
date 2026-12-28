@@ -4,5 +4,11 @@
 __pycache__/
 /packages/
 /spappstore.json
+# repo-tool.py is SPAppstore's own tool (PolyForm there): used here, never committed.
+/repo-tool.py
+*.log
+t-native.o
 /roms/*
-!/roms/sensustest.nes                                       # our own; everything in roms/ stays on this PC
+# our own test program is the one thing that stays in the repo; everything else in roms/ stays on this PC.
+# (the note must be on its own line: a # behind a pattern is part of the pattern to git, not a comment)
+!/roms/senstest.sfc

@@ -7,26 +7,26 @@
  * meta-object written out by hand below (what moc would generate for a class with nine slots). */
 #include "view.h"
 
-/* ---- meta-object of NesShell ------------------------------------------------ */
+/* ---- meta-object of SnesShell ------------------------------------------------ */
 
 static const struct {
   QByteArrayData data[11];
-  char chars[74];                                          /* the strings above, plus the implicit terminator */
+  char chars[75];                                          /* the strings above, plus the implicit terminator */
 } shell_strings = {
   { /* offset = where the text starts, counted from its own entry */
-    { -1, 8, 0, 11 * 16 - 0 * 16 + 0 },      /* 0 "NesShell" */
-    { -1, 6, 0, 11 * 16 - 1 * 16 + 9 },      /* 1 "onWill" */
-    { -1, 0, 0, 11 * 16 - 2 * 16 + 16 },      /* 2 "" */
-    { -1, 5, 0, 11 * 16 - 3 * 16 + 17 },      /* 3 "onDid" */
-    { -1, 7, 0, 11 * 16 - 4 * 16 + 23 },      /* 4 "onFrame" */
-    { -1, 6, 0, 11 * 16 - 5 * 16 + 31 },      /* 5 "onFull" */
-    { -1, 5, 0, 11 * 16 - 6 * 16 + 38 },      /* 6 "onKey" */
-    { -1, 6, 0, 11 * 16 - 7 * 16 + 44 },      /* 7 "onBoot" */
-    { -1, 5, 0, 11 * 16 - 8 * 16 + 51 },      /* 8 "onCmd" */
-    { -1, 8, 0, 11 * 16 - 9 * 16 + 57 },      /* 9 "onRescan" */
-    { -1, 6, 0, 11 * 16 - 10 * 16 + 66 },      /* 10 "onDraw" */
+    { -1, 9, 0, 11 * 16 - 0 * 16 + 0 },      /* 0 "SnesShell" */
+    { -1, 6, 0, 11 * 16 - 1 * 16 + 10 },      /* 1 "onWill" */
+    { -1, 0, 0, 11 * 16 - 2 * 16 + 17 },      /* 2 "" */
+    { -1, 5, 0, 11 * 16 - 3 * 16 + 18 },      /* 3 "onDid" */
+    { -1, 7, 0, 11 * 16 - 4 * 16 + 24 },      /* 4 "onFrame" */
+    { -1, 6, 0, 11 * 16 - 5 * 16 + 32 },      /* 5 "onFull" */
+    { -1, 5, 0, 11 * 16 - 6 * 16 + 39 },      /* 6 "onKey" */
+    { -1, 6, 0, 11 * 16 - 7 * 16 + 45 },      /* 7 "onBoot" */
+    { -1, 5, 0, 11 * 16 - 8 * 16 + 52 },      /* 8 "onCmd" */
+    { -1, 8, 0, 11 * 16 - 9 * 16 + 58 },      /* 9 "onRescan" */
+    { -1, 6, 0, 11 * 16 - 10 * 16 + 67 },      /* 10 "onDraw" */
   },
-  "NesShell\0onWill\0\0onDid\0onFrame\0onFull\0onKey\0onBoot\0onCmd\0onRescan\0onDraw\0"
+  "SnesShell\0onWill\0\0onDid\0onFrame\0onFull\0onKey\0onBoot\0onCmd\0onRescan\0onDraw\0"
 };
 
 static const unsigned shell_data[] = {
@@ -54,7 +54,7 @@ static const unsigned shell_data[] = {
   0
 };
 
-class NesShell;
+class SnesShell;
 static void shell_static_metacall(QObject *o, QMetaObject::Call c, int id, void **a);
 static QMetaObject shell_meta = { { 0 /* QObject's, set at start */, &shell_strings, shell_data, shell_static_metacall, 0, 0 } };
 
@@ -75,7 +75,7 @@ static void describe(QIVIBuiltInSystemUI *ui, bool collapsed)
 {
   void *text[3];
   if (!register_app) return;
-  put_text(&text[0], collapsed ? L"NES" : L"");
+  put_text(&text[0], collapsed ? L"SNES" : L"");
   put_text(&text[1], L"");
   put_text(&text[2], collapsed ? tile_picture : L"");
   register_app(ui, &text[0], &text[1], &text[2], 0, 0, 0, 0, 0);
@@ -84,17 +84,17 @@ static void describe(QIVIBuiltInSystemUI *ui, bool collapsed)
 
 /* ---- the handshake --------------------------------------------------------------- */
 
-class NesShell : public QObject {
+class SnesShell : public QObject {
 public:
   QQuickView *const view;
 
-  NesShell(QQuickView *v, QIVIBuiltInSystemUI *ui)
+  SnesShell(QQuickView *v, QIVIBuiltInSystemUI *ui)
     : QObject(0), view(v), sysui(ui), timer(0), ticks(0), changing(false), allowed(false), loaded(false), frames(0), blank(0), beat(0), beats(0), seen(0), told(false), asked(false), described(0), notices(0), playing(-1), last() {}
 
   const QMetaObject *metaObject() const override { return &shell_meta; }
   void *qt_metacast(const char *name) override
   {
-    const char *mine = "NesShell";
+    const char *mine = "SnesShell";
     int i = 0;
     while (name && name[i] && name[i] == mine[i]) i++;
     if (name && name[i] == 0 && mine[i] == 0) return this;
@@ -229,20 +229,20 @@ public:
     ihu_log(L"[view] %d games on the sticks", n);
   }
 
-  /* Where the picture goes, 256:240. In full screen it is at the top and as wide as the place, with the controls
-   * below. On the home screen a banner of the unit covers the top of the place; below that, a strip for a button
-   * is kept free. */
+  /* Where the picture goes, 4:3 - what the core's aspect_ratio says every SNES mode shows as. In full screen it is
+   * at the top and as wide as the place, with the controls below. On the home screen a banner of the unit covers
+   * the top of the place; below that, a strip for a button is kept free. */
   void place(QObject *root, const SystemUI_LayoutInfo &l)
   {
     int x = l.x, y = l.y, w = 0, h = 0;
     bool full = l.layoutState == 4, tile = l.layoutState == 3;
     if (full) {
-      w = l.width; h = w * 15 / 16;
-      if (h > l.height - 260) { h = l.height - 260; w = h * 16 / 15; x += (l.width - w) / 2; }
+      w = l.width; h = w * 3 / 4;
+      if (h > l.height - 260) { h = l.height - 260; w = h * 4 / 3; x += (l.width - w) / 2; }
     } else if (tile) {
       if (l.secondaryY > y && l.secondaryY < y + l.height - 100) y = l.secondaryY;
-      h = l.y + l.height - y - 64; w = h * 16 / 15;
-      if (w > l.width) { w = l.width; h = w * 15 / 16; }
+      h = l.y + l.height - y - 64; w = h * 4 / 3;
+      if (w > l.width) { w = l.width; h = w * 3 / 4; }
       x += (l.width - w) / 2;
     }
     if (w < 0 || h < 0) w = h = 0;
@@ -347,7 +347,7 @@ private:
 
 static void shell_static_metacall(QObject *o, QMetaObject::Call c, int id, void **a)
 {
-  NesShell *s = static_cast<NesShell *>(o);
+  SnesShell *s = static_cast<SnesShell *>(o);
   if (c != QMetaObject::InvokeMetaMethod) return;
   if (id == 0) s->onWill();
   else if (id == 1) s->onDid();
@@ -394,11 +394,11 @@ static bool load_ivi()
 
 /* ---- setting it up ------------------------------------------------------------------- */
 
-NesShell *shell_start(QQuickView *view)
+SnesShell *shell_start(QQuickView *view)
 {
   QIVIBuiltInSystemUI *sysui = load_ivi() ? new (ihu_alloc(1024)) QIVIBuiltInSystemUI() : 0;
   shell_meta.d.superdata = qobject_meta_import;
-  NesShell *shell = new (ihu_alloc(sizeof(NesShell) + 64)) NesShell(view, sysui);
+  SnesShell *shell = new (ihu_alloc(sizeof(SnesShell) + 64)) SnesShell(view, sysui);
   link_signal(view->object(), "2frameSwapped()", shell, "1onFrame()", L"frameSwapped");
   if (screen_start()) link_signal(view->object(), "2afterRendering()", shell, "1onDraw()", L"afterRendering", Qt::DirectConnection);
   if (sysui) {
@@ -411,7 +411,7 @@ NesShell *shell_start(QQuickView *view)
   return shell;
 }
 
-void shell_qml_loaded(NesShell *shell)
+void shell_qml_loaded(SnesShell *shell)
 {
   QObject *root = reinterpret_cast<QObject *>(shell->view->rootObject());
   if (root) {

@@ -18,10 +18,11 @@ import toolchain  # noqa: E402 - lives next to it; the same zig we compile the u
 OUT = os.path.join(HERE, "build", "probe")
 os.makedirs(OUT, exist_ok=True)
 CC = toolchain.zig("cc")
-FLAGS = ["-target", "x86_64-windows-gnu", "-O1", "-w",
-         "-I", build.CORE, "-I", build.SRC, "-I", os.path.join(build.CORE, "drivers", "libretro"),
+FLAGS = ["-target", "x86_64-windows-gnu", "-O1", "-w", "-fsigned-char", "-fwrapv", "-fno-strict-aliasing",
+         "-I", os.path.join(build.CORE, "src"), "-I", build.SRC, "-I", os.path.join(build.CORE, "libretro"),
          "-I", os.path.join(build.LCOMM, "include"),
-         "-D__LIBRETRO__", "-DPATH_MAX=1024", "-DFCEU_VERSION_NUMERIC=9901", "-DFRONTEND_SUPPORTS_RGB565"]
+         "-D__LIBRETRO__", "-DINLINE=inline", "-DPATH_MAX=1024",
+         "-DHAVE_RPNG", "-DHAVE_RWEBP", "-DHAVE_RDDS", "-DFRONTEND_SUPPORTS_RGB565"]
 
 
 def obj(f):
@@ -51,7 +52,7 @@ rsp = os.path.join(OUT, "objects.rsp")            # 509 object names do not fit 
 with open(rsp, "w") as f:
     f.write("\n".join('"%s"' % j[1].replace("\\", "/") for j in jobs))
 subprocess.check_call(CC + ["-o", exe, "@" + rsp])
-rom = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "roms", "sensustest.nes")
+rom = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "roms", "senstest.sfc")
 r = subprocess.run([exe, rom], cwd=OUT, capture_output=True, text=True)
 print(r.stdout, end="")
 if r.stderr.strip():

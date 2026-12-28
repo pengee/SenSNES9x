@@ -137,8 +137,29 @@ void *malloc(size_t n)
   p[0] = n;
   return p + 2;
 }
-void free(void *p) { if (p) ihu_free((unsigned *)p - 2); }
+void free(void *p)
+{
+  if (!p) return;
+  if (((void **)p)[-2] == (void *)0xA1CEA501u) ihu_free((unsigned *)((void **)p)[-1] - 8);   /* born of posix_memalign below */
+  else ihu_free((unsigned *)p - 2);
+}
 void *calloc(size_t n, size_t size) { return size && n > 0x7FFFFFF0u / size ? 0 : malloc(n * size); }   /* ihu_alloc clears */
+/* snes9x2010 wants some buffers 16-aligned (the NEON-free path still reads them sixteen at a time). The raw
+ * pointer and a magic sit in front, which is what free() learns the block from. */
+int posix_memalign(void **p, size_t align, size_t n)
+{
+  void *raw;
+  void **u;
+  if (!p || !n) return 22;                                        /* EINVAL */
+  if (align < 2 * sizeof(void *)) align = 2 * sizeof(void *);
+  raw = malloc(n + align + 2 * sizeof(void *));
+  if (!raw) return 12;                                            /* ENOMEM */
+  u = (void **)(((size_t)raw + 2 * sizeof(void *) + align - 1) & ~(align - 1));
+  u[-2] = (void *)0xA1CEA501u;
+  u[-1] = raw;
+  *p = u;
+  return 0;
+}
 void *realloc(void *p, size_t n)
 {
   void *q = malloc(n);

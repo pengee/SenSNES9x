@@ -32,7 +32,7 @@ root.fullScreenAsked.connect(lambda: asked.append(1))
 root.boot.connect(lambda i: boots.append(i))
 root.cmd.connect(lambda c: cmds.append(c))
 root.rescan.connect(lambda: rescans.append(1))
-B, SELECT, START, UP, DOWN, LEFT, RIGHT, A = 0, 2, 3, 4, 5, 6, 7, 8    # plat.h PAD_* = libretro ids
+B, Y, SELECT, START, UP, DOWN, LEFT, RIGHT, A, X, L, R = 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11    # plat.h PAD_* = libretro ids
 
 
 def place(**p):
@@ -43,7 +43,7 @@ def place(**p):
 
 
 def full():
-    place(safeX=10, safeY=56, safeWidth=748, safeHeight=856, gameX=66, gameY=56, gameWidth=635, gameHeight=596,
+    place(safeX=10, safeY=56, safeWidth=748, safeHeight=856, gameX=10, gameY=56, gameWidth=748, gameHeight=561,
           layoutState=4, playing=1)
 
 
@@ -67,19 +67,22 @@ def picture(name, game=""):
 
 
 # Where everything ends up with the full-screen place() above - the QML's own maths, worked out once, in window pixels:
-# the stick takes the left of the 260 px control strip, its centre at (146, 782); its buttons go to the right of it.
-stick = QPoint(146, 782)
-btnA, btnB = QPoint(705, 697), QPoint(615, 782)
-btnSel, btnStart = QPoint(351, 865), QPoint(493, 865)
-btnS1, btnS2, btnL3 = QPoint(307, 695), QPoint(354, 695), QPoint(543, 695)
-btnReset, btnMenu = QPoint(351, 780), QPoint(493, 780)
+# the picture is 4:3 at the top, so the control strip below it is 295 px high; the stick sits under the shoulder
+# strips that span its top, its centre at (137.5, 790.5), and the buttons go to the right of it.
+stick = QPoint(138, 791)
+btnY, btnX = QPoint(615, 714), QPoint(705, 714)
+btnB, btnA = QPoint(615, 804), QPoint(705, 804)
+btnL, btnR = QPoint(99, 638), QPoint(669, 638)
+btnSel, btnStart = QPoint(338, 868), QPoint(489, 868)
+btnS1, btnS2, btnL3 = QPoint(291, 709), QPoint(341, 709), QPoint(542, 709)
+btnReset, btnMenu = QPoint(338, 789), QPoint(489, 789)
 
 finger = QTest.createTouchDevice()
 touch = lambda: QTest.touchEvent(view, finger)
 
 # ---- the list, on the home screen: taps pick games, Rescan rescans, the red bar opens full screen ----
 place(safeX=8, safeY=320, safeWidth=748, safeHeight=576, gameX=160, gameY=499, gameWidth=444, gameHeight=333,
-      layoutState=3, playing=0, romList="sensustest.nes\nSecond Game")
+      layoutState=3, playing=0, romList="senstest.sfc\nSecond Game")
 picture("list")
 QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPoint(649, 362))
 expect("a tap on Rescan rescans", rescans, [1])
@@ -99,7 +102,8 @@ expect("a tap on the game there asks too", asked, [1])
 
 # ---- full screen, playing: the pad ----
 full()
-for name, at, code in (("A", btnA, A), ("B", btnB, B), ("SELECT", btnSel, SELECT), ("START", btnStart, START),
+for name, at, code in (("A", btnA, A), ("B", btnB, B), ("X", btnX, X), ("Y", btnY, Y),
+                       ("L", btnL, L), ("R", btnR, R), ("SELECT", btnSel, SELECT), ("START", btnStart, START),
                        ("the picture", QPoint(300, 300), None)):
     touch().press(1, at).commit()
     touch().release(1, at).commit()
@@ -133,6 +137,6 @@ del got[:]
 place(layoutState=3)
 expect("leaving full screen lets go of everything", got, [(A, 0)])
 touch().release(1, btnA).commit()
-place(problem="fceumm could not read the ROM", layoutState=4, playing=1)
+place(problem="snes9x2010 could not read the ROM", layoutState=4, playing=1)
 picture("problem")
 sys.exit("FAILED: %s" % fails if fails else 0)

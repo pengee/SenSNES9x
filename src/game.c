@@ -1,9 +1,13 @@
-/* game.c - fceumm on a thread of its own: pictures out, pad and commands in.
+/* game.c - snes9x2010 on a thread of its own: pictures out, pad and commands in.
  *
  * The libretro core is run one retro_run() per picture, like Doom's Tick. It is paced by its own sound: wave.c eats
  * from the ring at the unit's rate, so the thread only waits when the ring gets full. Three buffers change hands
  * without a lock: one the core writes, one the screen shows, and the latest finished one, whose number is in
- * "ready" - as in Doom for Sensus. */
+ * "ready" - as in Doom for Sensus.
+ *
+ * Unlike the NES, the SNES picture changes size with the game and its mode (256 or 512 wide, 224 to 478 tall with
+ * interlace), so the buffers hold each picture tight-packed with its own row length; its size travels with the
+ * ready flag and the screen uploads exactly that rectangle. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -14,6 +18,7 @@ extern int host_boot(const char *path);
 extern void host_unboot(void);
 extern void host_frame(void);
 extern double host_fps(void);
+extern unsigned host_sample_rate(void);
 extern size_t host_state_size(void);
 extern int host_state_get(void *buf, size_t n);
 extern int host_state_put(const void *buf, size_t n);
@@ -22,6 +27,7 @@ extern void *host_sram(size_t *n);
 #define FRESH 4u
 static unsigned pictures[3][GAME_W * GAME_H];
 static unsigned ready = 1, writing = 0, showing = 2;
+static int frame_w, frame_h;
 volatile unsigned game_pictures;
 volatile int game_halted;
 volatile int game_playing;
@@ -189,6 +195,7 @@ static void start_game(void)
     boot_path[0] = 0;
     return;
   }
+  sound_set_rate(host_sample_rate());                       /* the core's own rate, which a speedhack game raises */
   sound_start();                                            /* first time only; later calls do nothing */
   sound_want(1);                                            /* and ask the car for its sound, every second from now on */
   set_title(boot_path);
@@ -206,20 +213,21 @@ void game_write_frame(const void *data, int pitch, int width, int height, int rg
   unsigned *to = pictures[writing];
   const unsigned char *row = (const unsigned char *)data;
   int w = width > GAME_W ? GAME_W : width, h = height > GAME_H ? GAME_H : height;
-  for (int y = 0; y < GAME_H; y++) {
-    unsigned *line = to + (size_t)y * GAME_W;
-    if (y >= h || pitch <= 0) { memset(line, 0, GAME_W * sizeof *line); continue; }
+  for (int y = 0; y < h; y++) {
+    unsigned *line = to + (size_t)y * w;                                 /* tight: the screen uploads the rectangle itself */
+    if (pitch <= 0) { memset(line, 0, w * sizeof *line); continue; }
     if (rgb565) {
       const unsigned short *src = (const unsigned short *)(row + (size_t)y * pitch);
-      for (int x = 0; x < GAME_W; x++) {
-        unsigned v = x < w ? src[x] : 0;
+      for (int x = 0; x < w; x++) {
+        unsigned v = src[x];
         line[x] = (((v >> 11) & 31) << 19) | (((v >> 5) & 63) << 10) | ((v & 31) << 3);   /* 0x00RRGGBB, as Doom had it */
       }
     } else {
       const unsigned *src = (const unsigned *)(row + (size_t)y * pitch);
-      for (int x = 0; x < GAME_W; x++) line[x] = x < w ? src[x] & 0xFFFFFFu : 0;
+      for (int x = 0; x < w; x++) line[x] = src[x] & 0xFFFFFFu;
     }
   }
+  frame_w = w; frame_h = h;                                              /* published with the ready flag, seen together */
   writing = __atomic_exchange_n(&ready, writing | FRESH, __ATOMIC_ACQ_REL) & 3;
   game_pictures++;
 }
@@ -231,6 +239,8 @@ const unsigned *game_picture(int *fresh)
   return game_pictures ? pictures[showing] : 0;
 }
 
+void game_picture_size(int *w, int *h) { *w = frame_w > 0 ? frame_w : GAME_W; *h = frame_h > 0 ? frame_h : 224; }
+
 /* ---- running it ---- */
 void game_place(int p) { place = p; }
 
@@ -240,6 +250,8 @@ static int halted(void) { return place != GAME_FULL; }     /* small or away, the
 void game_run(void)
 {
   unsigned long long target = 0;
+  unsigned seen_at = 0, seen_pics = 0;                      /* the pace line, logged every five seconds */
+  unsigned char *sram_was = 0; size_t sram_was_n = 0;       /* the battery only needs writing when it changed */
   (void)lost;
   plat_log("the engine thread is up");
   for (;;) {
@@ -285,6 +297,15 @@ void game_run(void)
           continue;
         }
         stick_misses = 0;
+        {                                                      /* the battery, to its file only when the game touched it:
+                                                                writing 128 kB every two seconds would be rude to the card */
+          size_t n;
+          void *ram = host_sram(&n);
+          if (ram && n) {
+            if (sram_was_n < n) { free(sram_was); sram_was = malloc(n); sram_was_n = sram_was ? n : 0; }
+            if (sram_was && memcmp(sram_was, ram, n)) { memcpy(sram_was, ram, n); battery_save(); }
+          }
+        }
       }
     }
 
@@ -304,6 +325,18 @@ void game_run(void)
     }
 
     host_frame();
+    {
+      unsigned now = plat_ms();                                /* the pace line, every five seconds: what the unit costs per frame */
+      if (!seen_at) { seen_at = now; seen_pics = game_pictures; }
+      else if (now - seen_at >= 5000) {
+        unsigned n = game_pictures - seen_pics;
+        char line[96];
+        snprintf(line, sizeof line, "engine: %u frames in %u ms, %u.%02u ms each", n, now - seen_at,
+                 n ? (now - seen_at) / n : 0, n ? (unsigned)((unsigned long long)(now - seen_at) * 100 / n % 100) : 0);
+        plat_log(line);
+        seen_at = now; seen_pics = game_pictures;
+      }
+    }
     if (sound_available()) {
       /* The unit's sound is the clock: run on when it is hungry, wait when it has had enough. */
       while (sound_level() > SOUND_HIGH) plat_sleep(1);

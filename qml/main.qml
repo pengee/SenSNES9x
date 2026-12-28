@@ -1,4 +1,4 @@
-// SensNES - NES for the Sensus head unit: the whole screen. The game picture is not here: the program draws it over the "game" rectangle
+// SenSNES9x - SNES for the Sensus head unit: the whole screen. The game picture is not here: the program draws it over the "game" rectangle
 // (src/screen.c). The program sets the properties below from what the unit tells it (src/shell.cpp) and from the
 // engine thread. While no game plays, the screen is a list of what sits on the USB sticks.
 //
@@ -32,9 +32,13 @@ Item {
     signal cmd(int command)                       // plat.h CMD_*, slot folded in
     signal rescan()
 
-    // plat.h: pad bits — the libretro ids themselves (no Y button on a NES, so 1 goes unused)
+    // plat.h: pad bits — the libretro ids themselves: the SNES pad has all twelve of them
     property int kA: 8
     property int kB: 0
+    property int kX: 9
+    property int kY: 1
+    property int kL: 10
+    property int kR: 11
     property int kSelect: 2
     property int kStart: 3
     property int kUp: 4
@@ -118,7 +122,7 @@ Item {
             width: parent.width - 60
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
-            text: plane.problem === "" ? "Starting " + plane.romName : "SensNES has stopped.\n\n" + plane.problem
+            text: plane.problem === "" ? "Starting " + plane.romName : "SenSNES9x has stopped.\n\n" + plane.problem
             color: "#d8c8b8"; font.pixelSize: 28
         }
     }
@@ -141,7 +145,7 @@ Item {
         x: plane.safeX; y: plane.safeY; width: plane.safeWidth; height: plane.safeHeight
         Text {
             id: pickerTitle
-            x: 26; y: 14; width: 260; height: 52; text: "SensNES"
+            x: 26; y: 14; width: 300; height: 52; text: "SenSNES9x"
             color: "#f2e6da"; font.pixelSize: 40; font.bold: true
         }
         Rectangle {
@@ -157,7 +161,7 @@ Item {
             width: parent.width - 80
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
-            text: "No games on a USB stick.\n\nPut .nes files on one, plug it in, and press Rescan."
+            text: "No games on a USB stick.\n\nPut .sfc or .smc files on one, plug it in, and press Rescan."
             color: "#c9b3a3"; font.pixelSize: 28
         }
         ListView {
@@ -200,8 +204,10 @@ Item {
             property real centreY: controls.y + y + height / 2
             property real knobX: 0
             property real knobY: 0
-            width: Math.min(244, controls.height - 16); height: width; radius: width / 2
-            x: 14; anchors.verticalCenter: parent.verticalCenter
+            // under the shoulder strips, not centred: the stick's reach is its radius plus 16, and a centred
+            // stick of this size would swallow the L strip - its touches would steer instead of shifting
+            width: Math.min(228, controls.height - 68); height: width; radius: width / 2
+            x: 14; y: controls.height - 8 - width
             color: "#1d1715"; border.color: "#4a3a32"; border.width: 3
             Rectangle {
                 width: parent.width * 0.4; height: width; radius: width / 2
@@ -220,13 +226,23 @@ Item {
             property real rowTop: stick.y - 2
             property real rowHeight: (stick.height - 24) / 3
 
-            // the two round buttons, like on the pad
-            Key { code: plane.kB; label: "B"; x: buttons.colRight; y: buttons.rowTop + buttons.rowHeight + 12
+            // the four round buttons, two by two like on the pad: Y X over B A
+            Key { code: plane.kY; label: "Y"; x: buttons.colRight; y: buttons.rowTop
                   width: buttons.colRightWidth * 0.46; height: buttons.colRightWidth * 0.46
                   radius: width / 2; strong: true }
-            Key { code: plane.kA; label: "A"; x: buttons.colRight + buttons.colRightWidth * 0.54; y: buttons.rowTop
+            Key { code: plane.kX; label: "X"; x: buttons.colRight + buttons.colRightWidth * 0.54; y: buttons.rowTop
                   width: buttons.colRightWidth * 0.46; height: buttons.colRightWidth * 0.46
                   radius: width / 2; strong: true }
+            Key { code: plane.kB; label: "B"; x: buttons.colRight; y: buttons.rowTop + buttons.colRightWidth * 0.54
+                  width: buttons.colRightWidth * 0.46; height: buttons.colRightWidth * 0.46
+                  radius: width / 2; strong: true }
+            Key { code: plane.kA; label: "A"; x: buttons.colRight + buttons.colRightWidth * 0.54; y: buttons.rowTop + buttons.colRightWidth * 0.54
+                  width: buttons.colRightWidth * 0.46; height: buttons.colRightWidth * 0.46
+                  radius: width / 2; strong: true }
+
+            // the shoulders: thin strips along the top edge of the controls, where thumbs rest anyway
+            Key { code: plane.kL; label: "L"; x: 14; y: 4; width: 150; height: 34 }
+            Key { code: plane.kR; label: "R"; x: parent.width - 164; y: 4; width: 150; height: 34 }
 
             // SELECT and START, small and in the middle
             Key { code: plane.kSelect; label: "SELECT"; x: buttons.colLeft; y: buttons.rowTop + 2 * buttons.rowHeight + 24

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Runs build/pkg/SensNES.exe, the very file for the unit, in an ARM emulator and plays a little.
+"""Runs build/pkg/SenSNES9x.exe, the very file for the unit, in an ARM emulator and plays a little.
 
   python tests/emulate.py [folder for pictures]      needs: pip install unicorn pillow
 
@@ -7,7 +7,7 @@ On the processor of an IHU 3.0; with CPU=A15 in the environment on that of a 3.2
 
 Windows CE, Qt, OpenGL ES and the HMI are stand-ins written here, so this shows that the program and the engine in it
 work, not that the unit accepts them. Time is made up: Sleep moves the clock.
-The game is roms/sensustest.nes (make it first with tools/make-testrom.py), staged on a fake stick at \\UH1."""
+The game is roms/senstest.sfc (make it first with tools/make-testrom-snes.py), staged on a fake stick at \\UH1."""
 import fnmatch
 import os
 import shutil
@@ -25,15 +25,15 @@ PKG = os.path.join(HERE, "build", "pkg")
 CPU = os.environ.get("CPU", "A9")                        # A9: the processor of an IHU 3.0; A15: of a 3.2
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "build", "emulate-" + CPU)
 UNIT = os.path.join(OUT, "unit")
-APP = "\\HDD3\\Qt\\0x000000d1\\app\\"
+APP = "\\HDD3\\Qt\\0x000000d2\\app\\"
 STUBS, HEAP, HEAP_SIZE, STACKS, BACK = 0x70000000, 0x20000000, 0x04000000, 0x60000000, 0x700FFF00
 R = [UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3]
 
 shutil.rmtree(UNIT, ignore_errors=True)
-os.makedirs(os.path.join(UNIT, "HDD3", "Qt", "0x000000d1", "data"))
-shutil.copytree(PKG, os.path.join(UNIT, "HDD3", "Qt", "0x000000d1", "app"))
+os.makedirs(os.path.join(UNIT, "HDD3", "Qt", "0x000000d2", "data"))
+shutil.copytree(PKG, os.path.join(UNIT, "HDD3", "Qt", "0x000000d2", "app"))
 os.makedirs(os.path.join(UNIT, "UH1"))
-shutil.copy(os.path.join(HERE, "roms", "sensustest.nes"), os.path.join(UNIT, "UH1", "sensustest.nes"))
+shutil.copy(os.path.join(HERE, "roms", "senstest.sfc"), os.path.join(UNIT, "UH1", "senstest.sfc"))
 
 uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
 uc.ctl_set_cpu_model({"A9": UC_CPU_ARM_CORTEX_A9, "A15": UC_CPU_ARM_CORTEX_A15}[CPU])
@@ -82,7 +82,7 @@ def alloc(n):
 
 
 # ---- the program ----
-exe = open(os.path.join(PKG, "SensNES.exe"), "rb").read()
+exe = open(os.path.join(PKG, "SenSNES9x.exe"), "rb").read()
 pe = struct.unpack_from("<I", exe, 0x3C)[0]
 opt = pe + 24
 entry, base = struct.unpack_from("<I", exe, opt + 16)[0], struct.unpack_from("<I", exe, opt + 28)[0]
@@ -227,7 +227,7 @@ def on_call(_uc, at, _size, _):
     elif n == "Sleep": return pause("sleep", now + max(1, arg(0)))
     elif n == "OutputDebugStringW": log.append((now, wstr(arg(0)).rstrip()))
     elif n == "GetModuleFileNameW":
-        t = APP + "SensNES.exe"
+        t = APP + "SenSNES9x.exe"
         uc.mem_write(arg(1), t.encode("utf-16le") + b"\0\0"); r = len(t)
     elif n == "CreateFileW":
         raw = wstr(arg(0))
@@ -313,7 +313,7 @@ def on_call(_uc, at, _size, _):
         elif n == "glGetIntegerv": w32(arg(1), *((0, 0, 768, 1024) if arg(0) == 0x0BA2 else (4,) if arg(0) == 0x0CF5 else (7,)))
         elif n == "glGetVertexAttribiv": w32(arg(2), 0)
         elif n in ("glCreateShader", "glCreateProgram"): r = 5
-        elif n == "glTexSubImage2D": drawn["picture"] = arg(8)
+        elif n == "glTexSubImage2D": drawn["picture"], drawn["fw"], drawn["fh"] = arg(8), arg(4), arg(5)
         elif n == "glViewport": drawn["last"] = tuple(arg(i) for i in range(4))
         elif n == "glDrawArrays": drawn["at"] = drawn["last"]
         elif n == "glUniform2fv": drawn["scale"] = struct.unpack("<2f", uc.mem_read(arg(2), 8))
@@ -321,10 +321,10 @@ def on_call(_uc, at, _size, _):
     elif n == "waveOutWrite":
         a, length = u32(arg(1)), u32(arg(1) + 4)
         sound.extend(uc.mem_read(a, length))
-        sound_end = max(sound_end, now) + length / 4 / 22050 * 1000
+        sound_end = max(sound_end, now) + length / 4 / 32000 * 1000
         events.append((sound_end, "played", arg(1) + 16))
     elif n == "waveOutOpen":                             # the unit is only known to take the rate SensusDoom proved
-        w32(arg(0), 77); r = 0 if u32(arg(2) + 4) == 22050 else 4
+        w32(arg(0), 77); r = 0 if u32(arg(2) + 4) == 32000 else 4
     uc.reg_write(R[0], r & 0xFFFFFFFF)
 
 
@@ -396,17 +396,19 @@ pictures = {}
 
 
 def shot(name):
-    b = bytes(uc.mem_read(drawn["picture"], 256 * 240 * 4))
+    w, h = drawn["fw"], drawn["fh"]                            # the SNES frame changes size with the mode
+    b = bytes(uc.mem_read(drawn["picture"], w * h * 4))
     print("           raw first words: %s" % b[:16].hex())
-    im = Image.frombuffer("RGB", (256, 240), b, "raw", "BGRX", 0, 1)
+    im = Image.frombuffer("RGB", (w, h), b, "raw", "BGRX", 0, 1)
     im.save(os.path.join(OUT, name + ".png"))
-    pictures[name] = b
-    print("%-12s %3d colours, drawn at %s" % (name, len(im.getcolors(70000)), drawn["at"]))
+    pictures[name] = (w, h, b)
+    print("%-12s %dx%d, %3d colours, drawn at %s" % (name, w, h, len(im.getcolors(70000)), drawn["at"]))
 
 
-def colour(b):
+def colour(pic):
     """the mean colour of a picture, as (r, g, b)"""
-    return Image.frombuffer("RGB", (256, 240), b, "raw", "BGRX", 0, 1).resize((1, 1)).getpixel((0, 0))
+    w, h, b = pic
+    return Image.frombuffer("RGB", (w, h), b, "raw", "BGRX", 0, 1).resize((1, 1)).getpixel((0, 0))
 
 
 def place(state):
@@ -432,7 +434,7 @@ def check(what, ok):
 started = time.time()
 layout = (8, 320, 748, 576, 8, 499, 3)
 cmd = alloc(256)
-uc.mem_write(cmd, '0x00000004 0x000000d1 "" "" 0:3:1:0:0x0a:2'.encode("utf-16le") + b"\0\0")
+uc.mem_write(cmd, '0x00000004 0x000000d2 "" "" 0:3:1:0:0x0a:2'.encode("utf-16le") + b"\0\0")
 gui = Thread(base + entry, 1, "GUI")
 uc.context_restore(gui.ctx)
 uc.reg_write(R[2], cmd)
@@ -440,7 +442,7 @@ gui.ctx = uc.context_save()
 check("start-up reaches the event loop", run(gui) == "exec")
 try:
     advance(1500)
-    check("the stick is read: %s" % props.get("romList"), "sensustest.nes" in (props.get("romList") or ""))
+    check("the stick is read: %s" % props.get("romList"), "senstest.sfc" in (props.get("romList") or ""))
     check("it asks for full screen by itself, once", len(full_asked) == 1)
     emit("fullScreenAsked()")
     check("and again at a tap", len(full_asked) == 2)
@@ -449,14 +451,16 @@ try:
     emit("boot(int)", 0)
     advance(1500)
     check("the game is playing", props.get("playing") == 1)
-    check("the 256:240 picture sits at the top with room for the pad",
-          drawn["at"] == (66, 1024 - 56 - 596, 635, 596))
+    check("the 4:3 picture sits at the top with room for the pad",
+          drawn["at"] == (10, 1024 - 56 - 561, 748, 561))
     shot("2-red")
     r = colour(pictures["2-red"])
     check("the program's own code is on the screen: red", r[0] > 150 and r[1] < 90)
     s16 = struct.unpack("<%dh" % (len(sound) // 2), bytes(sound))
-    peak = max((max(v, -v - 1) for v in s16), default=0)         # the ROM's 440 Hz tone: bytes alone can be silence
-    check("the sound path moves sound: peak %d" % peak, len(sound) > 4000 and peak > 1000)
+    peak = max((max(v, -v - 1) for v in s16), default=0)
+    check("the sound path runs to the unit's clock: %d bytes, peak %d" % (len(sound), peak), len(sound) > 4000)
+    # the test ROM keeps the SPC silent on purpose: whether sound is heard stays the car's verdict, as with NES.
+    # The fold that gets its own proof here is tests/sound-math.py, on a tone made right on the host.
     key(START); advance(600); shot("3-white")
     c = colour(pictures["3-white"])
     check("START brings white", min(c) > 190)
@@ -482,6 +486,8 @@ try:
     key(START); advance(600); shot("8-goes-on")
     r = colour(pictures["8-goes-on"])
     check("and goes on in full screen", pictures["8-goes-on"] != pictures["7-b"] and r[0] > 150 and r[1] < 90)
+    key(START)                                                  # back to white, so the MENU save has something to say
+    advance(200)
     emit("cmd(int)", CMD_MENU)
     advance(400)
     check("MENU brings the list back", props.get("playing") == 0)
@@ -491,18 +497,22 @@ try:
     emit("boot(int)", 0)
     advance(1500)
     check("the list can start a game once more", props.get("playing") == 1)
+    shot("9-reload")
+    c = colour(pictures["9-reload"])
+    check("the battery's word is kept across a reload: it comes up white", min(c) > 190)
     stick_gone[0] = True
     advance(5500)                                          # the watch misses twice, four seconds apart
     check("a stick pulled mid-game says so and brings the list back: %s" % props.get("notice"),
           props.get("playing") == 0 and "removed" in (props.get("notice") or ""))
     check("nothing has failed", not props.get("problem"))
-    own, shared = (open(os.path.join(UNIT, "HDD3", *p), newline="").read() for p in (("Qt", "0x000000d1", "data", "view.log"), ("homebrew", "logs", "SensNES", "view.log")))
-    check("the log is in the folder all apps share too", shared.startswith("==== SensNES view, 2026-12-26 09:05:07 UTC") and shared.split("\r\n", 1)[1] == own and "core is up" in own)
+    own, shared = (open(os.path.join(UNIT, "HDD3", *p), newline="").read() for p in (("Qt", "0x000000d2", "data", "view.log"), ("homebrew", "logs", "SenSNES9x", "view.log")))
+    check("the log is in the folder all apps share too", shared.startswith("==== SenSNES9x view, 2026-12-26 09:05:07 UTC") and shared.split("\r\n", 1)[1] == own and "core is up" in own)
+    check("the pace line is logged: what the core costs the unit", any("engine:" in line and "frames in" in line for _, line in log))
 except (UcError, KeyError) as e:
     fails.append(repr(e))
 for t, s in log:
     print("%7d %s" % (t, s))
 with wave.open(os.path.join(OUT, "sound.wav"), "wb") as w:
-    w.setnchannels(2); w.setsampwidth(2); w.setframerate(22050); w.writeframes(bytes(sound))
+    w.setnchannels(2); w.setsampwidth(2); w.setframerate(32000); w.writeframes(bytes(sound))
 print("memory %d kB, %d pictures drawn, %d s of the unit in %.0f s" % ((heap_at - HEAP) // 1024, gl_calls.get("glDrawArrays", 0), now // 1000, time.time() - started))
 sys.exit("FAILED: %s" % fails if fails else 0)

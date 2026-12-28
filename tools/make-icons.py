@@ -11,14 +11,16 @@ big = Image.new("RGBA", (W, W), (0, 0, 0, 0))
 d = ImageDraw.Draw(big)
 d.rounded_rectangle([112, 112, 912, 912], 120, fill="#120c0a", outline="#7a2414", width=14)
 
+for cx in (330, 694):                                 # the shoulders, peeking over the top edge as on a real pad
+    d.rounded_rectangle([cx - 92, 322, cx + 92, 420], 48, fill="#c9b3a3", outline="#7a2414", width=10)
 body = 232, 372, 792, 706                             # the pad, fat and round like the one in the app's controls
-d.rounded_rectangle(body, 100, fill="#f2e6da", outline="#c9b3a3", width=12)
+d.rounded_rectangle(body, 150, fill="#f2e6da", outline="#c9b3a3", width=12)
 d.rectangle([322, 452, 382, 626], fill="#2a211e")     # the stick, drawn as a cross of bars
 d.rectangle([266, 496, 438, 582], fill="#2a211e")
 for cx, cy in ((452, 545), (517, 545)):               # SELECT and START, two small pills in the middle
     d.rounded_rectangle([cx, 530, cx + 55, 562], 16, fill="#6b5346")
-for cx, cy in ((630, 585), (712, 505)):               # B low-left, A high-right
-    d.ellipse([cx - 56, cy - 56, cx + 56, cy + 56], fill="#8c1f14", outline="#7a2414", width=10)
+for cx, cy in ((671, 471), (603, 539), (739, 539), (671, 607)):   # four buttons in a diamond: X, Y, A, B
+    d.ellipse([cx - 46, cy - 46, cx + 46, cy + 46], fill="#8c1f14", outline="#7a2414", width=10)
 
 for name, size in (("app_pane", 84), ("icon", 84), ("mini", 80), ("tile_icon", 176)):
     big.resize((size, size), Image.LANCZOS).save(os.path.join(HERE, "assets", name + ".png"))

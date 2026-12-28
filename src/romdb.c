@@ -18,13 +18,16 @@ static int icmp(const char *a, const char *b)
   }
 }
 
-static int has_nes_extension(const wchar_t *name)
+static int has_snes_extension(const wchar_t *name)         /* .sfc and .smc, upper or lower */
 {
   const wchar_t *dot = 0, *s;
+  wchar_t a, b, c;
   for (s = name; *s; s++) if (*s == L'.') dot = s;
-  if (!dot) return 0;
-  return (dot[1] == L'n' || dot[1] == L'N') && (dot[2] == L'e' || dot[2] == L'E')
-      && (dot[3] == L's' || dot[3] == L'S') && dot[4] == 0;
+  if (!dot || !dot[1] || !dot[2] || !dot[3] || dot[4]) return 0;
+  a = dot[1] >= L'A' && dot[1] <= L'Z' ? dot[1] + 32 : dot[1];
+  b = dot[2] >= L'A' && dot[2] <= L'Z' ? dot[2] + 32 : dot[2];
+  c = dot[3] >= L'A' && dot[3] <= L'Z' ? dot[3] + 32 : dot[3];
+  return a == L's' && ((b == L'f' && c == L'c') || (b == L'm' && c == L'c'));
 }
 
 static int add(const wchar_t *path)
@@ -36,7 +39,7 @@ static int add(const wchar_t *path)
   wcopy(paths[count], path);
   for (n = 0; base[n] && n < sizeof titles[0] - 5; n++) titles[count][n] = (char)base[n];
   titles[count][n] = 0;
-  if (n >= 4 && has_nes_extension(base)) titles[count][n - 4] = 0;
+  if (n >= 4 && has_snes_extension(base)) titles[count][n - 4] = 0;
   count++;
   return 1;
 }
@@ -51,7 +54,7 @@ static void scan_folder(const wchar_t *folder, int depth)
   if (h == INVALID_HANDLE_VALUE) return;
   do {
     if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
-      if (has_nes_extension(fd.cFileName)) {
+      if (has_snes_extension(fd.cFileName)) {
         wchar_t full[600];
         wsprintfW(full, L"%s\\%s", folder, fd.cFileName);
         add(full);

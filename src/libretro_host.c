@@ -1,17 +1,24 @@
-/* libretro_host.c - what fceumm asks of a frontend, kept as small as the head unit allows.
+/* libretro_host.c - what snes9x2010 asks of a frontend, kept as small as the head unit allows.
  *
- * The core is engine/fceumm (libretro-fceumm). It hands its pictures, sound and questions to us through the six
- * callbacks below; we ask it for frames with retro_run, one per screen. The core reads and writes its files through
- * stdio (the VFS offer is declined), so everything lands in the app's data folder through the libc shim. */
+ * The core is engine/snes9x2010 (libretro-snes9x2010). It hands its pictures, sound and questions to us through
+ * the six callbacks below; we ask it for frames with retro_run, one per screen. The core will not open the game
+ * file itself - host_boot reads it and passes the bytes behind game->data, which its wrapper feeds to the core's
+ * own loader (the VFS offer is declined). Its core options all answer with the core's own defaults: 4:3, no
+ * NTSC filter, no frameskip - which is what this screen wants; answering GET_VARIABLE with nothing is what lets
+ * those defaults stand. */
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <libretro.h>
 #include "plat.h"
 
-static unsigned pixfmt;                                    /* what the core last asked the picture to be */
+static unsigned pixfmt = 1;                                /* what the core last asked the picture to be: XRGB8888, the
+                                                              default of 0RGB1555 until it says otherwise - and this
+                                                              core says, once, in retro_init (so: not again per boot) */
 static struct retro_system_av_info av;
+static unsigned sample_rate = 32040;                       /* the SPC rate; a speedhack game raises it via AV info */
 
 static void cb_log(enum retro_log_level level, const char *fmt, ...)
 {
@@ -41,7 +48,8 @@ static bool cb_environment(unsigned cmd, void *data)
     return false; }
   case RETRO_ENVIRONMENT_SET_GEOMETRY:
   case RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO:
-    av = *(const struct retro_system_av_info *)data;
+    av = *(const struct retro_system_av_info *)data;       /* the SNES re-sends these when a game changes mode */
+    if (av.timing.sample_rate > 1000.0) sample_rate = (unsigned)(av.timing.sample_rate + 0.5);
     return true;
   case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
   case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
@@ -50,16 +58,8 @@ static bool cb_environment(unsigned cmd, void *data)
   case RETRO_ENVIRONMENT_GET_LANGUAGE:
     *(unsigned *)data = 1;                                 /* retro_language: English */
     return true;
-  case RETRO_ENVIRONMENT_GET_TARGET_SAMPLE_RATE:
-    *(unsigned *)data = 44100;                                 /* the core synthesizes here (its nearest supported rate):
-                                                                  sound.c folds to the unit's 22050. Answering 22050
-                                                                  would make the core pick 32000 and the pitch wrong */
-    return true;
-  case RETRO_ENVIRONMENT_GET_VARIABLE: {
-    struct retro_variable *v = (struct retro_variable *)data;
-    if (!strcmp(v->key, "fceumm_sndrate_hint")) { v->value = "44KHz"; return true; }
-    return false;
-  }
+  case RETRO_ENVIRONMENT_GET_VARIABLE:
+    return false;                                          /* every snes9x_2010_* option keeps its default: 4:3, no filter */
   case RETRO_ENVIRONMENT_GET_LOG_INTERFACE:
     ((struct retro_log_callback *)data)->log = cb_log;
     return true;
@@ -73,13 +73,17 @@ static bool cb_environment(unsigned cmd, void *data)
   case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS:
   case RETRO_ENVIRONMENT_SET_PERFORMANCE_LEVEL:
   case RETRO_ENVIRONMENT_SET_SUPPORT_ACHIEVEMENTS:
+  case RETRO_ENVIRONMENT_SET_SUBSYSTEM_INFO:
+  case RETRO_ENVIRONMENT_SET_MEMORY_MAPS:
   case RETRO_ENVIRONMENT_SET_VARIABLE:
   case RETRO_ENVIRONMENT_SET_CORE_OPTIONS:
   case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY:
   case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_UPDATE_DISPLAY_CALLBACK:
     return true;                                           /* nothing of it concerns a screen with its own buttons */
   default:
-    return false;                                          /* GET_VARIABLE and friends: the core keeps its defaults */
+    return false;                                          /* GET_INPUT_BITMASKS, GET_VARIABLE_UPDATE, the framebuffer
+                                                              and AV-enable questions, the audio-status offers: declined,
+                                                              and the core does it the ordinary way */
   }
 }
 
@@ -115,7 +119,12 @@ static int16_t cb_input_state(unsigned port, unsigned device, unsigned index, un
 int host_boot(const char *path)
 {
   static int wired;
+  static unsigned char *image;                             /* snes9x2010 will not open the file itself: its wrapper
+                                                              hands the buffer behind game->data to the core's loader.
+                                                              The image stays until the next boot overwrites it. */
   struct retro_game_info gi;
+  FILE *f;
+  long n;
   if (!wired) {
     retro_set_environment(cb_environment);
     retro_set_video_refresh(cb_video);
@@ -126,15 +135,26 @@ int host_boot(const char *path)
     retro_init();
     wired = 1;
   }
+  f = fopen(path, "rb");
+  if (!f) { plat_log("the game cannot be opened"); return 0; }
+  fseek(f, 0, SEEK_END);
+  n = ftell(f);
+  fseek(f, 0, SEEK_SET);
+  free(image);
+  image = n > 0 && n <= 6 * 1024 * 1024 ? malloc((size_t)n) : 0;
+  if (!image || fread(image, 1, (size_t)n, f) != (size_t)n) { fclose(f); image = 0; plat_log("the game cannot be read"); return 0; }
+  fclose(f);
   memset(&gi, 0, sizeof gi);
-  gi.path = path;
-  pixfmt = 1;                                              /* RETRO_PIXEL_FORMAT_XRGB8888, unless the core says otherwise */
+  gi.path = path;                                          /* the name for the core's own use */
+  gi.data = image;
+  gi.size = (size_t)n;
   if (!retro_load_game(&gi)) return 0;
-  /* What RetroArch always does after a load, and what fceumm waits for before it polls any pad:
+  /* What RetroArch always does after a load, and what the core waits for before it polls any pad:
    * without these the pads stay NONE and the game never feels a finger. */
   retro_set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
   retro_set_controller_port_device(1, RETRO_DEVICE_JOYPAD);
   retro_get_system_av_info(&av);
+  if (av.timing.sample_rate > 1000.0) sample_rate = (unsigned)(av.timing.sample_rate + 0.5);
   plat_log("the core is up");
   return 1;
 }
@@ -146,8 +166,10 @@ void host_frame(void) { retro_run(); }
 double host_fps(void)
 {
   double f = av.timing.fps;
-  return f > 10.0 && f < 400.0 ? f : 60.0988;
+  return f > 10.0 && f < 400.0 ? f : 60.0988;              /* PAL games report their 50 here, and are paced by it */
 }
+
+unsigned host_sample_rate(void) { return sample_rate; }    /* 32040, or a speedhack game's raised rate */
 
 size_t host_state_size(void) { return retro_serialize_size(); }
 int host_state_get(void *buf, size_t n) { return retro_serialize(buf, n) ? 1 : 0; }
