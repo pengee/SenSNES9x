@@ -9,6 +9,7 @@ Windows CE, Qt, OpenGL ES and the HMI are stand-ins written here, so this shows 
 work, not that the unit accepts them. Time is made up: Sleep moves the clock.
 The game is roms/senstest.sfc (make it first with tools/make-testrom-snes.py), staged on a fake stick at \\UH1."""
 import fnmatch
+import json
 import os
 import shutil
 import struct
@@ -181,6 +182,39 @@ layout = (0, 0, 0, 0, 0, 0, 0)
 sound, sound_end = bytearray(), 0
 gl_calls, log = {}, []
 
+# ---- the network: ws2.dll and fwpuclnt.dll for padlink.c (PadLink), the phone as a scripted queue ----
+Net = {"adapters": False, "accept": False, "q": bytearray(), "sent": bytearray(), "error": 0, "dial": ""}
+
+# the gamepad's shared page (ihupad.c): one 4k block the driver writes and every app reads
+Pad = {"mem": 0, "seq": 0}
+
+
+def gp_state(attached, buttons):
+    m = Pad["mem"]
+    assert m, "the app never made the shared page: ihupad_open did not get far"
+    Pad["seq"] += 2                                          # even when still: pad_read trusts a stable even seq
+    uc.mem_write(m, struct.pack("<6I", 0x32444150, Pad["seq"], attached, 0, 0, 0) +
+                 struct.pack("<I6h", buttons, 0, 0, 0, 0, 0, 0))
+
+
+def net_frame(mt, payload=b""):
+    Net["q"] += struct.pack("<HH", mt, len(payload)) + payload
+
+
+def net_input(buttons=0, seq=0, pad=True):
+    net_frame(34, struct.pack("<I4hHBB", buttons, 0, 0, 0, 0, seq & 0xFFFF, 1 if pad else 0, 0))
+
+
+def frames_of(b):
+    out, at = [], 0
+    while at + 4 <= len(b):
+        mt, ln = struct.unpack_from("<HH", b, at)
+        if len(b) < at + 4 + ln:
+            break
+        out.append((mt, b[at + 4:at + 4 + ln]))
+        at += 4 + ln
+    return out
+
 
 def real(path):
     return os.path.join(UNIT, *[p for p in path.split("\\") if p])
@@ -259,6 +293,12 @@ def on_call(_uc, at, _size, _):
         except OSError: pass
     elif n == "GetFileAttributesW":
         path = real(wstr(arg(0))); r = 0x10 if os.path.isdir(path) else 0x80 if os.path.exists(path) else 0xFFFFFFFF
+    elif n == "RegCreateKeyExW": w32(arg(7), 0x51E7); r = 0     # the LoadClients key: accepted; its contents never come back here
+    elif n in ("RegSetValueExW", "RegCloseKey"): r = 0
+    elif n == "CreateFileMappingW":
+        if not Pad["mem"]: Pad["mem"] = alloc(4096)
+        r = 0x4AD0
+    elif n == "MapViewOfFile": r = Pad["mem"]
     elif n == "FindFirstFileW":
         folder, _, leaf = real(wstr(arg(0))).rpartition(os.sep)
         try: found = [e for e in sorted(os.listdir(folder)) if fnmatch.fnmatch(e.lower(), leaf.lower())]
@@ -281,6 +321,43 @@ def on_call(_uc, at, _size, _):
         events.append((now, "thread", arg(2), arg(3), arg(1))); r = handle(None)
     elif n == "LoadLibraryW": r = handle(wstr(arg(0)))
     elif n == "GetProcAddressW": r = stub(wstr(arg(1)))
+    # ws2.dll + fwpuclnt.dll for padlink.c: the phone is the scripted queue Net["q"]
+    elif n == "WSAStartup": r = 0
+    elif n == "WSAGetLastError": r = Net["error"]
+    elif n == "socket": r = 0x900
+    elif n == "closesocket": r = 0
+    elif n == "ioctlsocket": r = 0
+    elif n == "setsockopt": r = 0
+    elif n == "connect":
+        Net["dial"] = ".".join(str(b) for b in bytes(uc.mem_read(arg(1) + 4, 4)))   # who it reaches for
+        if Net["accept"]: Net["error"] = 10035; r = -1          # under way: the connect then asks getsockopt
+        else: Net["error"] = 10061; r = -1                      # refused: nothing waits on 47388
+    elif n == "getsockopt": w32(arg(3), 0); r = 0               # SO_ERROR: it came off well
+    elif n == "select":                                         # select(nfds, read, write, except, timeout): read is arg 1, write arg 2
+        if arg(2): r = 1                                        # a writer always may: the socket buffer here is endless
+        elif arg(1):
+            if Net["q"]: r = 1                                  # only the script can hand bytes
+            elif arg(4) and (u32(arg(4)) or u32(arg(4) + 4)):
+                return pause("sleep", now + u32(arg(4)) * 1000 + u32(arg(4) + 4) // 1000)
+            else: r = 0
+        else: r = 0
+    elif n == "recv":
+        if Net["q"]:
+            k = min(arg(2), len(Net["q"])); d = bytes(Net["q"][:k]); del Net["q"][:k]
+            uc.mem_write(arg(1), d); r = k
+        else: Net["error"] = 10035; r = -1
+    elif n == "send": Net["sent"] += bytes(uc.mem_read(arg(1), arg(2))); r = arg(2)
+    elif n == "GetAdaptersInfo":
+        if Net["adapters"]:
+            a = arg(0)
+            w32(a, 0)                                           # next: none - one network, the hotspot
+            uc.mem_write(a + 0x1B0, b"10.42.0.161\0")           # the unit's own address (narrow, as CE hands it here)
+            uc.mem_write(a + 0x1D8, b"10.42.0.1\0")             # the gateway: the phone
+            r = 0
+        else: r = 1
+    elif n == "FwpmEngineOpen0": w32(arg(4), 0xF00D); r = 0
+    elif n in ("FwpmEngineClose0", "FwpmSubLayerAdd0"): r = 0
+    elif n == "FwpmFilterAdd0": w32(arg(3), 1); r = 0
     # QtVictoriaIF: an answering unit, just enough for the leave: the game is told to open on device 5
     elif n.startswith("?GetInstance@QVICIF"): r = 0x03000000
     elif n == "?SetOnEventCallback@QVICIFResourceStat@@QAA_NPAVAbstractQVICIFResourceStatCallBack@@@Z": r = 1
@@ -486,6 +563,69 @@ try:
     key(START); advance(600); shot("8-goes-on")
     r = colour(pictures["8-goes-on"])
     check("and goes on in full screen", pictures["8-goes-on"] != pictures["7-b"] and r[0] > 150 and r[1] < 90)
+    # ---- the Xbox pad on the USB socket (sensus-gamepad driver, read through the shared page) ----
+    gp_state(1, 0)                                             # a pad is in, nothing held
+    advance(400)
+    check("the gamepad announces itself: %s" % props.get("notice"),
+          "attached" in (props.get("notice") or "") and props.get("padActive") == 1)
+    gp_state(1, 0x4)                                           # PAD_MENU -> START, like RetroArch maps
+    advance(300)
+    gp_state(1, 0)
+    advance(500)
+    shot("8p-pad-start")
+    c = colour(pictures["8p-pad-start"])
+    check("the gamepad's Menu starts like START", min(c) > 190)
+    gp_state(1, 0x4)
+    advance(300)
+    gp_state(1, 0)
+    advance(500)
+    shot("8q-pad-again")
+    r = colour(pictures["8q-pad-again"])
+    check("and again brings red back, the very wire path as the phone", r[0] > 150 and r[1] < 90)
+    gp_state(0, 0)                                             # the pad walks away mid-nothing: clean release
+    advance(400)
+    check("a gamepad unplugged says so and gives the screen pad back: %s" % props.get("notice"),
+          props.get("padActive") == 0 and "gone" in (props.get("notice") or ""))
+    # ---- the phone controller (PadLink): handshake, skin, presses over the wire, and going away ----
+    # a stated address on the stick wins, for networks where the phone is no gateway (third hotspot box)
+    os.makedirs(os.path.join(UNIT, "UH0"), exist_ok=True)
+    open(os.path.join(UNIT, "UH0", "PadLink-server.txt"), "w", newline="").write("192.168.9.77\r\n")
+    advance(3400)
+    check("a server named on the stick is dialed by name: %s" % Net["dial"], Net["dial"] == "192.168.9.77")
+    os.remove(os.path.join(UNIT, "UH0", "PadLink-server.txt"))
+    png = open(os.path.join(PKG, "padlink", "snes.png"), "rb").read()
+    net_frame(32, b'{"proto":1,"phone":"Test Phone"}')           # the phone is there, on its own hotspot
+    net_frame(33, b"\0" * 16)                                    # and it has no skin cached yet
+    Net["adapters"] = True
+    Net["accept"] = True
+    advance(3400)                                                # the dial, the welcome, the skin
+    check("without the stick the gateway is the phone again: %s" % Net["dial"], Net["dial"] == "10.42.0.1")
+    f = frames_of(bytes(Net["sent"]))
+    j = json.loads(f[0][1])
+    check("it introduces itself: %s" % j, f[0][0] == 1 and j["app"] == "SenSNES9x" and j["console"] == "snes")
+    check("it offers the skin", all(t in [x for x, _ in f] for t in (2, 6, 5)))
+    chunks = b"".join(p for t, p in f if t == 3)
+    check("the whole picture arrives intact: %d bytes" % len(chunks), chunks == png)
+    net_input(1 << START, 1)                                     # a thumb presses START on the phone
+    advance(300)
+    net_input(0, 2)                                              # the first report: now it is the controller
+    advance(800)
+    check("the phone controller is live: %s" % props.get("notice"),
+          props.get("padActive") == 1 and "connected" in (props.get("notice") or ""))
+    shot("8r-phone-white")
+    c = colour(pictures["8r-phone-white"])
+    check("START over the wire brings white", min(c) > 190)
+    net_input(1 << START, 3)
+    advance(300)
+    net_input(0, 4)
+    advance(800)
+    shot("8s-phone-red")
+    r = colour(pictures["8s-phone-red"])
+    check("and START again brings red back", r[0] > 150 and r[1] < 90)
+    Net["accept"] = False                                        # the phone wanders off: silence now
+    advance(7000)
+    check("six seconds of quiet: the controller is gone and the unit says so: %s" % props.get("notice"),
+          props.get("padActive") == 0 and "gone" in (props.get("notice") or ""))
     key(START)                                                  # back to white, so the MENU save has something to say
     advance(200)
     emit("cmd(int)", CMD_MENU)
@@ -508,7 +648,7 @@ try:
     own, shared = (open(os.path.join(UNIT, "HDD3", *p), newline="").read() for p in (("Qt", "0x000000d2", "data", "view.log"), ("homebrew", "logs", "SenSNES9x", "view.log")))
     check("the log is in the folder all apps share too", shared.startswith("==== SenSNES9x view, 2026-12-26 09:05:07 UTC") and shared.split("\r\n", 1)[1] == own and "core is up" in own)
     check("the pace line is logged: what the core costs the unit", any("engine:" in line and "frames in" in line for _, line in log))
-except (UcError, KeyError) as e:
+except (UcError, KeyError, IndexError, ValueError) as e:
     fails.append(repr(e))
 for t, s in log:
     print("%7d %s" % (t, s))

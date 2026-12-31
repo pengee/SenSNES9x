@@ -5,6 +5,8 @@
  * (SPAppstore, view/main.cpp), which runs on a car. */
 #include "view.h"
 #include "args.h"
+#include "padlink.h"
+#include "ihupad.h"
 #include "../ihu/applog.h"
 
 void operator delete(void *) noexcept {}                 /* nothing here is ever freed */
@@ -18,6 +20,9 @@ static void on_qt_message(QtMsgType type, const QMessageLogContext &, const QStr
 {
   ihu_log(L"[qt %d] %s", (int)type, (const wchar_t *)text.utf16());
 }
+
+/* a phone or pad button reaches the engine through the same entry as the touchscreen (game.c) */
+static void pad_to_game(int bit, int down) { game_pad(bit, down); }
 
 /* ---- the game's thread ---- */
 
@@ -100,6 +105,9 @@ extern "C" int ihu_main(void)
   args_get(&args);
   ihu_log(L"[view] SenSNES9x " APP_VERSION L" starting in %s with %d arguments: %s", dir, args.argc - 1, ihu_cmdline ? ihu_cmdline : L"(none)");
   start_thread(log_thread, 0);
+  padlink_start("SenSNES9x", "snes", pad_to_game);               /* dials the phone over the joined hotspot (PadLink/protocol.md) */
+  padlink_set_layout("padlink\\snes.json", "padlink\\snes.png"); /* the skin the phone draws */
+  ihu_log(L"[pad] gamepad: open %d", ihupad_open(g_base));          /* the Xbox pad on the socket: the driver rides in this package (ihupad.c) */
 
   wsprintfW(qdir, L"%sqml", dir);
   wsprintfW(path, L"%s\\main.qml", qdir);

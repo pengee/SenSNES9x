@@ -25,6 +25,7 @@ Item {
     property string notice: ""
     property string problem: ""
     property bool full: layoutState === 4
+    property bool padActive: false                  // a phone or Xbox pad drives: the screen's own pad and stick step back
 
     signal fullScreenAsked()
     signal gameKey(int bit, int down)             // plat.h PAD_* bits
@@ -55,30 +56,34 @@ Item {
     property string toast: ""
 
     onFullChanged: refresh(null)
+    onPadActiveChanged: refresh([t0, t1, t2, t3, t4])   // a pad taking over lifts whatever a thumb held at that moment
     onNoticeChanged: { toast = notice; toastTimer.restart() }
 
     function inside(item, x, y) {
+        if (!item.visible) return false;            // an item that stepped back (the stick, or the game keys) takes no touch
         var p = item.mapFromItem(plane, x, y);
         return p.x >= 0 && p.y >= 0 && p.x < item.width && p.y < item.height;
     }
 
     function keysAt(p, want) {
-        var dx = p.startX - stick.centreX, dy = p.startY - stick.centreY, reach = stick.width / 2 + 16;
-        if (dx * dx + dy * dy < reach * reach) {  // began on the stick: it stays the stick's, wherever it goes
-            dx = p.x - stick.centreX; dy = p.y - stick.centreY;
-            var far = Math.sqrt(dx * dx + dy * dy), dead = stick.width * 0.16;
-            if (far > dead) {
-                if (dy < -0.42 * far) want[kUp] = true;
-                if (dy > 0.42 * far) want[kDown] = true;
-                if (dx < -0.42 * far) want[kLeft] = true;
-                if (dx > 0.42 * far) want[kRight] = true;
+        if (!padActive) {                           // the stick only answers while it is the controller
+            var dx = p.startX - stick.centreX, dy = p.startY - stick.centreY, reach = stick.width / 2 + 16;
+            if (dx * dx + dy * dy < reach * reach) {  // began on the stick: it stays the stick's, wherever it goes
+                dx = p.x - stick.centreX; dy = p.y - stick.centreY;
+                var far = Math.sqrt(dx * dx + dy * dy), dead = stick.width * 0.16;
+                if (far > dead) {
+                    if (dy < -0.42 * far) want[kUp] = true;
+                    if (dy > 0.42 * far) want[kDown] = true;
+                    if (dx < -0.42 * far) want[kLeft] = true;
+                    if (dx > 0.42 * far) want[kRight] = true;
+                }
+                var most = stick.width * 0.32, by = far > most ? most / far : 1;
+                stick.knobX = dx * by; stick.knobY = dy * by;
+                return true;
             }
-            var most = stick.width * 0.32, by = far > most ? most / far : 1;
-            stick.knobX = dx * by; stick.knobY = dy * by;
-            return true;
         }
         for (var i = 0; i < buttons.children.length; i++) {
-            var b = buttons.children[i];
+            var b = buttons.children[i];            // the state shelf stays touchable while a pad drives; the game keys have stepped back
             if (b.code !== undefined && inside(b, p.x, p.y)) { want[b.code] = true; return false; }
         }
         return false;
@@ -200,6 +205,7 @@ Item {
 
         Rectangle {
             id: stick
+            visible: !plane.padActive               // while a pad drives, the stick steps back...
             property real centreX: controls.x + x + width / 2
             property real centreY: controls.y + y + height / 2
             property real knobX: 0
@@ -227,27 +233,27 @@ Item {
             property real rowHeight: (stick.height - 24) / 3
 
             // the four round buttons, two by two like on the pad: Y X over B A, each in the colour of its keycap
-            Key { code: plane.kY; label: "Y"; x: buttons.colRight; y: buttons.rowTop
+            Key { visible: !plane.padActive; code: plane.kY; label: "Y"; x: buttons.colRight; y: buttons.rowTop
                   width: buttons.colRightWidth * 0.46; height: buttons.colRightWidth * 0.46
                   radius: width / 2; strong: true; tint: "#0d9159" }
-            Key { code: plane.kX; label: "X"; x: buttons.colRight + buttons.colRightWidth * 0.54; y: buttons.rowTop
+            Key { visible: !plane.padActive; code: plane.kX; label: "X"; x: buttons.colRight + buttons.colRightWidth * 0.54; y: buttons.rowTop
                   width: buttons.colRightWidth * 0.46; height: buttons.colRightWidth * 0.46
                   radius: width / 2; strong: true; tint: "#0f58c8" }
-            Key { code: plane.kB; label: "B"; x: buttons.colRight; y: buttons.rowTop + buttons.colRightWidth * 0.54
+            Key { visible: !plane.padActive; code: plane.kB; label: "B"; x: buttons.colRight; y: buttons.rowTop + buttons.colRightWidth * 0.54
                   width: buttons.colRightWidth * 0.46; height: buttons.colRightWidth * 0.46
                   radius: width / 2; strong: true; tint: "#eab52c"; ink: "#2a211e" }   // dark letter on the gold one
-            Key { code: plane.kA; label: "A"; x: buttons.colRight + buttons.colRightWidth * 0.54; y: buttons.rowTop + buttons.colRightWidth * 0.54
+            Key { visible: !plane.padActive; code: plane.kA; label: "A"; x: buttons.colRight + buttons.colRightWidth * 0.54; y: buttons.rowTop + buttons.colRightWidth * 0.54
                   width: buttons.colRightWidth * 0.46; height: buttons.colRightWidth * 0.46
                   radius: width / 2; strong: true; tint: "#d5122a" }
 
             // the shoulders: thin strips along the top edge of the controls, where thumbs rest anyway
-            Key { code: plane.kL; label: "L"; x: 14; y: 4; width: 150; height: 34 }
-            Key { code: plane.kR; label: "R"; x: parent.width - 164; y: 4; width: 150; height: 34 }
+            Key { visible: !plane.padActive; code: plane.kL; label: "L"; x: 14; y: 4; width: 150; height: 34 }
+            Key { visible: !plane.padActive; code: plane.kR; label: "R"; x: parent.width - 164; y: 4; width: 150; height: 34 }
 
             // SELECT and START, small and in the middle
-            Key { code: plane.kSelect; label: "SELECT"; x: buttons.colLeft; y: buttons.rowTop + 2 * buttons.rowHeight + 24
+            Key { visible: !plane.padActive; code: plane.kSelect; label: "SELECT"; x: buttons.colLeft; y: buttons.rowTop + 2 * buttons.rowHeight + 24
                   width: (buttons.colMiddle - 12) / 2; height: buttons.rowHeight }
-            Key { code: plane.kStart; label: "START"; x: buttons.colLeft + (buttons.colMiddle + 12) / 2; y: buttons.rowTop + 2 * buttons.rowHeight + 24
+            Key { visible: !plane.padActive; code: plane.kStart; label: "START"; x: buttons.colLeft + (buttons.colMiddle + 12) / 2; y: buttons.rowTop + 2 * buttons.rowHeight + 24
                   width: (buttons.colMiddle - 12) / 2; height: buttons.rowHeight }
 
             // the state shelf: three saves, three loads, reset, back

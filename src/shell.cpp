@@ -6,6 +6,8 @@
  * Built with ihu/toolchain.py and no Qt headers, so the object that receives Qt signals has its
  * meta-object written out by hand below (what moc would generate for a class with nine slots). */
 #include "view.h"
+#include "padlink.h"
+#include "ihupad.h"
 
 /* ---- meta-object of SnesShell ------------------------------------------------ */
 
@@ -89,7 +91,7 @@ public:
   QQuickView *const view;
 
   SnesShell(QQuickView *v, QIVIBuiltInSystemUI *ui)
-    : QObject(0), view(v), sysui(ui), timer(0), ticks(0), changing(false), allowed(false), loaded(false), frames(0), blank(0), beat(0), beats(0), seen(0), told(false), asked(false), described(0), notices(0), playing(-1), last() {}
+    : QObject(0), view(v), sysui(ui), timer(0), ticks(0), changing(false), allowed(false), loaded(false), frames(0), blank(0), beat(0), beats(0), seen(0), told(false), asked(false), described(0), notices(0), playing(-1), padwas(-1), gpadwas(-1), padcomb(-1), gpheld(0), last() {}
 
   const QMetaObject *metaObject() const override { return &shell_meta; }
   void *qt_metacast(const char *name) override
@@ -304,6 +306,52 @@ private:
         for (; game_rom_name[n] && n < 127; n++) w[n] = (wchar_t)(unsigned char)game_rom_name[n];
         w[n] = 0;
         root->setProperty("romName", QVariant(QString::fromWCharArray((const ushort_t *)w, n)));
+        padlink_set_game(playing ? game_rom_name : "");            /* the phone shows what is playing */
+      }
+      int pad = padlink_active();                                  /* the phone controller, in and out */
+      if (pad != padwas) {
+        if (padwas >= 0) {
+          const char *msg = pad ? "phone controller connected" : "phone controller gone";
+          wchar_t w[64];
+          int n = 0;
+          for (; msg[n] && n < 63; n++) w[n] = (wchar_t)(unsigned char)msg[n];
+          w[n] = 0;
+          root->setProperty("notice", QVariant(QString::fromWCharArray((const ushort_t *)w, n)));
+        }
+        padwas = pad;
+      }
+      PadState gp;                                                 /* the Xbox pad on the USB socket (ihupad.c) */
+      int gpon = ihupad_read(&gp);
+      unsigned want = 0;
+      if (gpon) {                                                  /* by position, as RetroArch maps: SOUTH->B ... Menu->START */
+        if (gp.buttons & PAD_A) want |= 1u << 0;    if (gp.buttons & PAD_B) want |= 1u << 8;
+        if (gp.buttons & PAD_X) want |= 1u << 1;    if (gp.buttons & PAD_Y) want |= 1u << 9;
+        if (gp.buttons & PAD_VIEW) want |= 1u << 2; if (gp.buttons & PAD_MENU) want |= 1u << 3;
+        if (gp.buttons & PAD_UP) want |= 1u << 4;   if (gp.buttons & PAD_DOWN) want |= 1u << 5;
+        if (gp.buttons & PAD_LEFT) want |= 1u << 6; if (gp.buttons & PAD_RIGHT) want |= 1u << 7;
+        if (gp.buttons & PAD_LB) want |= 1u << 10;  if (gp.buttons & PAD_RB) want |= 1u << 11;
+        if (gp.lt > 512) want |= 1u << 12;          if (gp.rt > 512) want |= 1u << 13;
+        if (gp.buttons & PAD_LS) want |= 1u << 14;  if (gp.buttons & PAD_RS) want |= 1u << 15;
+      }
+      if (want != gpheld) {
+        for (int bit = 0; bit < 16; bit++)
+          if ((want ^ gpheld) >> bit & 1) game_pad(bit, want >> bit & 1);   /* detach mid-press lifts too: want is 0 then */
+        gpheld = want;
+      }
+      if (gpon != gpadwas) {
+        if (gpadwas >= 0) {
+          const char *msg = gpon ? "gamepad attached" : "gamepad gone";
+          wchar_t w[64];
+          int n = 0;
+          for (; msg[n] && n < 63; n++) w[n] = (wchar_t)(unsigned char)msg[n];
+          w[n] = 0;
+          root->setProperty("notice", QVariant(QString::fromWCharArray((const ushort_t *)w, n)));
+        }
+        gpadwas = gpon;
+      }
+      if (pad || gpon ? padcomb != 1 : padcomb != 0) {             /* either controller hides the screen's own pad */
+        padcomb = pad || gpon;
+        root->setProperty("padActive", QVariant(padcomb));
       }
     }
     if (allowed && seen != game_pictures) { seen = game_pictures; view->quickWindow()->update(); }
@@ -342,6 +390,10 @@ private:
   int described;                                       /* the tile: 0 to be given, 1 name and picture, 2 empty */
   unsigned notices;                                    /* what of the game thread the screen already knows */
   int playing;
+  int padwas;                                          /* padlink_active() as the screen last knew it */
+  int gpadwas;                                         /* ihupad_read() as the screen last knew it */
+  int padcomb;                                         /* either controller: padActive as the screen last knew it */
+  unsigned gpheld;                                     /* libretro bits the gamepad holds now */
   SystemUI_LayoutInfo last;
 };
 

@@ -9,6 +9,8 @@
 | start-up, HMI and toolchain code in `src/` and `ihu/`, `tools/deploy-vbf.py` | [Homebrew / SPAppstore](https://github.com/aaayd/SPAppstore); the HMI sequence follows sls13n's [sensus-sdk](https://github.com/sls13n/sensus-sdk) | GPL 2.0, see below |
 | `repo-tool.py` | SPAppstore | PolyForm Noncommercial 1.0.0 |
 | asking the car for leave to make sound, in `src/wave.c` | our own, music-only use of the unit's own `QtVictoriaIF.dll`; the interface - the exported names, the answers and the fact that the leave must be asked again every second - was first mapped for the community by [SensusAndroidAutoPlus](https://github.com/aaayd/SensusAndroidAutoPlus), of whose GPL-3 code nothing is used here | ours |
+| the phone controller: `src/padlink.c|h`, the skin in `assets/padlink/` | our own [PadLink](https://github.com/pengee/Sensus-PadLink) - the protocol every app on the unit shares, vendored from its `unit/` | ours |
+| the Xbox One pad: `src/ihupad.c`, `src/ihupad.h` (three marked deviations) and `gamepad.dll` in the package | [sensus-gamepad](https://github.com/AYastrebov/sensus-gamepad) (AYastrebov), v0.1.0-alpha `384b8f0`; the driver parses the pad's Gaming Input Protocol in Rust without unsafe code | MIT, see `third-party/gamepad/LICENSE` |
 
 `SenSNES9x.exe` is mostly the Snes9x engine, so it may only travel as free software for personal use - which is how
 this app and the Homebrew store ship it - and its source is offered with every release; build it with

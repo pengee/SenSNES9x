@@ -49,6 +49,15 @@ Made small, it stays small and the game waits; tap it to go on.
 | <img src="docs/img/smk.jpg" width="300" alt="Super Mario Kart: two screens at once"> | <img src="docs/img/po.jpg" width="300" alt="Super Punch-Out!!"> | <img src="docs/img/SenSNES9x-Aladdin.gif" width="250" align="middle" alt="Disney's Aladdin in motion"> |
 |---|---|---|
 
+**A phone makes a real controller.** A Bluetooth pad cannot pair with the unit itself, but it pairs
+to any Android phone: install the [PadLink](https://github.com/pengee/Sensus-PadLink) app there, turn the
+phone's hotspot on and join it from the car's Settings. SenSNES9x calls the phone, draws the SNES pad
+on its screen (all twelve buttons; a pad paired to the phone will ride along in a later PadLink release), and
+the unit's own touch pad steps back — the
+saves and MENU stay on the dash. One phone app for every app on the unit: the buttons on the wire are the
+libretro ids. And a wired Xbox One-class pad in the car's USB socket works with no phone at all — the driver
+rides inside this app. Details: [docs/controller-support.md](docs/controller-support.md).
+
 A game's battery save (progress in games like Chrono Trigger) is kept automatically when you leave the game or turn
 the car off. SenSNES9x keeps its own files (saves, states) in its data folder, not on the USB stick.
 
@@ -92,5 +101,5 @@ its sample rate from the AV info - the pacing, saves and dynamic picture sizes i
 button pad in `qml/`. Everything else carried over. The next core follows the same road; the README's recipe in
 SensNES says which lessons came dear.
 
-A real controller cannot pair with this unit - why, and the phone-relay plan instead, are written up in
-[docs/controller-support.md](docs/controller-support.md).
+Why a Bluetooth pad can never pair with this unit, and the two controllers that do work instead (a phone over
+Wi-Fi, a wired Xbox pad over USB), are written up in [docs/controller-support.md](docs/controller-support.md).
